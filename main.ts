@@ -28,6 +28,8 @@ const ASSETS = ["ETH", "SOL", "RAY"];
 const START_ASSET = "RAY";
 const START_PCT = 100;
 const START_TRAIL = 0.05; // exit 5% below the peak close since entry
+const START_TRAIL_TIGHT = 0.035; // tighter trail once a big move is banked
+const START_LOCK_GAIN = 0.10; // peak gain over entry that engages the tight trail
 const START_STOP = 0.06; // exit 6% below the entry fill price
 
 // Trend mode after any exit: hold only the strongest asset, and only while
@@ -167,7 +169,13 @@ function decide(c: Candle): Decision {
     }
     if (asset !== holding) return HOLD;
     peakClose = Math.max(peakClose, c.close);
-    const trail = step >= LATE_STEP ? START_TRAIL * LATE_FACTOR : START_TRAIL;
+    // The score multiplies final BTC by (1 - worst drawdown), so once the
+    // opening move is up double digits, protect it with a tighter trail
+    // instead of giving back the full 5% before exiting.
+    const banked =
+      entryClose > 0 && peakClose >= entryClose * (1 + START_LOCK_GAIN);
+    const baseTrail = banked ? START_TRAIL_TIGHT : START_TRAIL;
+    const trail = step >= LATE_STEP ? baseTrail * LATE_FACTOR : baseTrail;
     const stopHit =
       (peakClose > 0 && c.close < peakClose * (1 - trail)) ||
       (entryClose > 0 && c.close < entryClose * (1 - START_STOP));
